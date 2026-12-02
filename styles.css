@@ -108,3 +108,17 @@
 @media(min-width:720px){.daily-sections .summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.daily-sections .steps-card{grid-column:auto}.nutrition-grid,.context-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nutrition-grid .supplement-options{grid-template-columns:1fr}.daily-sections .summary-grid .metric-value{font-size:30px}.daily-sections .summary-grid .metric-empty{font-size:24px}}
 @media(max-width:540px){.section-title{font-size:17px}.section-emoji{font-size:20px;width:25px}.page-emoji{font-size:26px;width:30px}.log-jumps{gap:5px}.log-jumps button{font-size:11px;padding:10px 6px}.log-group-heading h2{font-size:18px}.daily-sections .summary-grid .card{padding:14px}.daily-sections .summary-grid .metric-empty{font-size:21px}.history-row{gap:8px}.history-row .history-status{gap:3px}.card:has(#history-month)>.row{flex-wrap:wrap}#history-month{min-height:44px}.tabbar button{min-width:80px;padding:5px 16px}}
 @media(max-width:360px){.app-shell{padding-left:12px;padding-right:12px}.brand{gap:7px;font-size:15px}.header-actions{gap:2px}.header-actions .logout-button{padding:9px}.page-heading h1{font-size:29px}.daily-sections .summary-grid{gap:10px}.daily-sections .summary-grid .section-title{font-size:15px}.daily-sections .summary-grid .metric-value{font-size:25px}.daily-sections .summary-grid .metric-empty{font-size:20px}.chips.equal{gap:7px}.chips.equal>.chip{padding:10px 8px;font-size:13px}.tabbar{gap:0}}
+/* Individual workouts retain comfortable tap targets on iPhone. */
+.workout-add-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:18px 0}
+.workout-add-options button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:48px;padding:10px 8px}
+.workout-add-options .icon{width:17px;height:17px;flex-shrink:0}
+.workout-entry{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:16px 0;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit}
+.workout-entry-icon{font-size:26px;flex-shrink:0}.workout-entry-text{display:grid;gap:5px;min-width:0;flex:1;overflow-wrap:anywhere}
+.workout-entry-text strong{font-size:16px}.workout-entry-text span,.workout-entry-text small{font-size:12px;color:var(--muted);line-height:1.5}
+.workout-total{margin:14px 0}.workout-empty{padding:12px 0 18px;line-height:1.9}
+.workout-quick{border-top:1px solid var(--line);padding-top:14px;margin-top:8px}.workout-quick summary{cursor:pointer;font-size:13px;font-weight:600;padding:8px 0}.workout-quick p{margin:6px 0 14px}
+#workout-form input[type=time]{min-width:0;width:100%;box-sizing:border-box}#workout-form .field-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#workout-form [hidden],.switch-label[hidden]{display:none!important}
+.workout-favorite{display:flex;align-items:center;gap:8px;font-size:12px}.workout-favorite input{width:18px;height:18px;accent-color:var(--blue)}
+.exercise-import-note{background:var(--soft);border-radius:12px;padding:10px 12px;margin:14px 0}.exercise-import-note p{margin:3px 0}
+@media(max-width:400px){.workout-add-options button{gap:5px;font-size:13px}.workout-add-options button>.icon:first-child{display:none}}

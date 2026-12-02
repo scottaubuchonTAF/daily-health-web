@@ -1,7 +1,72 @@
 /* Shared pure rules. Used unchanged in the browser, Apps Script, and tests. */
 var HealthCore = (function () {
   'use strict';
-  const VERSION = 11;
+  const VERSION = 12;
+  const WORKOUT_ACTIVITIES = {lift:['Lift'],cardio:['Walk','Electric Bike','Bike','Run','Treadmill','Other'],sport:['Outdoor Golf','Simulator Golf','Pickleball','Other']};
+  const WORKOUT_ICONS = {Lift:'🏋️',Walk:'🚶','Electric Bike':'⚡',Bike:'🚲',Run:'🏃',Treadmill:'👟','Outdoor Golf':'⛳','Simulator Golf':'🏌️',Pickleball:'🏓',Other:'➕'};
+  const WORKOUT_PERIODS = {morning:{label:'Morning',icon:'🌅'},midday:{label:'Midday',icon:'☀️'},evening:{label:'Evening',icon:'🌙'}};
+  function workoutPeriod(entry) { return entry.periodOverride || (entry.startTime ? Number(entry.startTime.slice(0,2)) < 11 ? 'morning' : Number(entry.startTime.slice(0,2)) < 17 ? 'midday' : 'evening' : null); }
+  function workoutName(entry) { return entry.activity === 'Other' && entry.name ? entry.name : entry.activity; }
+  function workoutLog(day) { return day.workoutLog ? clone(day.workoutLog) : {version:1,entries:[],legacy:Object.fromEntries(EXERCISE.map(key=>[key,day[key] ?? null]))}; }
+  function workoutFlags(log) { return Object.fromEntries(EXERCISE.map(key=>[key,log.entries.some(entry=>entry.category===key) ? true : log.legacy[key]])); }
+  function validateWorkoutLog(log) {
+    if(log == null)return;
+    assert(log && typeof log==='object' && !Array.isArray(log) && log.version===1 && Object.keys(log).every(key=>['version','entries','legacy'].includes(key)), 'Invalid workout log.');
+    assert(Array.isArray(log.entries) && log.entries.length<=32, 'A day supports up to 32 workouts.');
+    assert(log.legacy && Object.keys(log.legacy).length===3 && EXERCISE.every(key=>log.legacy[key]===null || typeof log.legacy[key]==='boolean'), 'Invalid previous workout categories.');
+    const validId=id=>typeof id==='string' && /^[A-Za-z0-9_-]{1,80}$/.test(id);
+    const ids=new Set();
+    for(const entry of log.entries) {
+      assert(entry && typeof entry==='object' && !Array.isArray(entry) && Object.keys(entry).every(key=>['id','category','activity','name','durationMinutes','startTime','periodOverride','exerciseAnchor'].includes(key)), 'Invalid workout entry.');
+      assert(validId(entry.id) && !ids.has(entry.id), 'Duplicate workout.');ids.add(entry.id);
+      assert(EXERCISE.includes(entry.category) && WORKOUT_ACTIVITIES[entry.category].includes(entry.activity), 'Choose a workout category and activity.');
+      assert(typeof entry.name==='string' && entry.name.length<=80 && !/[\u0000-\u001f\u007f]/.test(entry.name) && (entry.activity==='Other' || entry.name===''), 'Keep a custom activity name to 80 characters.');
+      nullableNumber(entry.durationMinutes,0.1,1440,'Workout duration must be greater than zero and at most 1,440 minutes.');
+      assert(entry.startTime===null || (typeof entry.startTime==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(entry.startTime)), 'Enter a valid workout start time.');
+      assert(entry.periodOverride===null || Object.hasOwn(WORKOUT_PERIODS,entry.periodOverride), 'Choose morning, midday, or evening.');
+      assert(entry.exerciseAnchor===null || (Number.isSafeInteger(entry.exerciseAnchor) && entry.exerciseAnchor>0),'Invalid exercise link.');
+    }
+    assert(JSON.stringify(log).length<40000,'This workout log is too large to save.');
+  }
+  // Preserve the original category-only history and keep daily scores counting days, not sessions.
+  function reconcileWorkouts(old,next,patch) {
+    if(!next.workoutLog)return;
+    const log=clone(next.workoutLog);validateWorkoutLog(log);
+    EXERCISE.forEach(key=>{if(Object.hasOwn(patch,key))log.legacy[key]=patch[key];});
+    if(next.exerciseComplete)EXERCISE.forEach(key=>{if(log.legacy[key]===null && !log.entries.some(entry=>entry.category===key))log.legacy[key]=false;});
+    next.workoutLog=log;Object.assign(next,workoutFlags(log));
+  }
+  function validateExerciseData(data) {
+    if(data==null)return;
+    assert(data && data.version===1 && Object.keys(data).every(key=>['version','samples'].includes(key)) && Array.isArray(data.samples) && data.samples.length<=1500 && JSON.stringify(data).length<45000,'Invalid exercise samples or too many samples for one day.');
+    let end=-Infinity,total=0;
+    for(const row of data.samples) {
+      assert(Array.isArray(row) && row.length===4 && Number.isSafeInteger(row[0]) && row[0]>0 && Number.isSafeInteger(row[1]) && row[1]>row[0] && row[1]-row[0]<=86400000 && Number.isFinite(row[2]) && row[2]>0 && row[2]<=((row[1]-row[0])/60000)+0.02 && typeof row[3]==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(row[3]),'Invalid exercise timing or minutes.');
+      assert(row[0]>=end,'Exercise samples overlap. Filter the Shortcut to one source; overlapping values were not added.');end=row[1];total+=row[2];
+    }
+    assert(total<=1500,'Exercise samples exceed a full day.');
+  }
+  function exerciseSessions(day) {
+    const result=[];
+    for(const row of day.exerciseData?.samples || []) {
+      let session=result.at(-1);
+      if(!session || row[0]-session.end>10*60000){session={anchor:row[0],start:row[0],end:row[1],startTime:row[3],minutes:0};result.push(session);}
+      session.end=row[1];session.minutes+=row[2];
+    }
+    return result.map(session=>({...session,minutes:Math.round(session.minutes*10)/10,reliable:session.minutes>=5 && session.end-session.start<=3*3600000}));
+  }
+  function workoutDetails(entry,day) {
+    const session=entry.exerciseAnchor===null?null:exerciseSessions(day).find(value=>entry.exerciseAnchor>=value.start && entry.exerciseAnchor<value.end);
+    const shared=session && (day.workoutLog?.entries || []).filter(value=>value.exerciseAnchor!==null && value.exerciseAnchor>=session.start && value.exerciseAnchor<session.end).length>1;
+    const usable=session && session.reliable && !shared;
+    const startTime=entry.startTime || (usable?session.startTime:null);
+    return {startTime,period:workoutPeriod({...entry,startTime}),exerciseMinutes:usable?session.minutes:null,estimatedStart:!entry.startTime && !!usable,needsReview:entry.exerciseAnchor!==null && !usable,session};
+  }
+  function workoutTotals(day) {
+    const entries=day.workoutLog?.entries || [];let actualMinutes=0,estimatedMinutes=0,unknown=0;
+    for(const entry of entries){if(entry.durationMinutes!==null)actualMinutes+=entry.durationMinutes;else {const minutes=workoutDetails(entry,day).exerciseMinutes;if(minutes!==null)estimatedMinutes+=minutes;else unknown++;}}
+    return {count:entries.length,actualMinutes:Math.round(actualMinutes*10)/10,estimatedMinutes:Math.round(estimatedMinutes*10)/10,unknown,exerciseMinutes:day.exerciseData?Math.round(day.exerciseData.samples.reduce((sum,row)=>sum+row[2],0)*10)/10:null};
+  }
   const NOTES_LIMIT = 1000;
   const FASTING_HOURS = [0, 16, 24];
   const FASTING_RANGES = ['16to20', '20to24'];
@@ -24,9 +89,9 @@ var HealthCore = (function () {
   const SLEEP_AID_LABELS = {melatonin:'Melatonin',gummy:'Gummy',nyquil:'NyQuil'};
   const HABITS = [...EXERCISE, ...FOOD, ...OTHER, ...SUPPLEMENTS, ...SLEEP_AIDS, 'erin'];
   // New columns go at the end so existing Sheet rows and older clients keep their positions.
-  const DAY_FIELDS = ['date', 'revision', 'mutationId', 'createdAt', 'updatedAt', 'weightKg', 'weightStatus', 'sleepMinutes', 'quality', ...EXERCISE, ...FOOD, ...OTHER, 'foodComplete', 'exerciseComplete', 'otherComplete', 'alcoholDrinks', 'waterOzRange', 'workoutRating', 'steps', 'fastingHours', 'notes', 'fastingRange', 'proteinShake', 'collagen', 'creatine', 'erin', 'melatonin', 'gummy', 'nyquil'];
-  const EDITABLE = ['weightKg', 'weightStatus', 'sleepMinutes', 'quality', ...HABITS, 'alcoholDrinks', 'waterOzRange', 'workoutRating', 'steps', 'fastingHours', 'notes', 'fastingRange'];
-  const DEFAULTS = { schemaVersion: VERSION, revision: 0, unit: 'lb', timezone: 'America/New_York', weekStart: 1, sportEnabled: false, weightMode: 'lose', goalWeightKg: null, rangeMinKg: null, rangeMaxKg: null, sleepGoalMinutes: null, exerciseGoal: null, displayName: 'Scott' };
+  const DAY_FIELDS = ['date', 'revision', 'mutationId', 'createdAt', 'updatedAt', 'weightKg', 'weightStatus', 'sleepMinutes', 'quality', ...EXERCISE, ...FOOD, ...OTHER, 'foodComplete', 'exerciseComplete', 'otherComplete', 'alcoholDrinks', 'waterOzRange', 'workoutRating', 'steps', 'fastingHours', 'notes', 'fastingRange', 'proteinShake', 'collagen', 'creatine', 'erin', 'melatonin', 'gummy', 'nyquil', 'workoutLog', 'exerciseData'];
+  const EDITABLE = ['weightKg', 'weightStatus', 'sleepMinutes', 'quality', ...HABITS, 'alcoholDrinks', 'waterOzRange', 'workoutRating', 'steps', 'fastingHours', 'notes', 'fastingRange', 'workoutLog', 'exerciseData'];
+  const DEFAULTS = { schemaVersion: VERSION, revision: 0, unit: 'lb', timezone: 'America/New_York', weekStart: 1, sportEnabled: false, weightMode: 'lose', goalWeightKg: null, rangeMinKg: null, rangeMaxKg: null, sleepGoalMinutes: null, exerciseGoal: null, displayName: 'Scott', customActivities:{cardio:[],sport:[]} };
   const clone = x => JSON.parse(JSON.stringify(x));
   function assert(ok, message) { if (!ok) throw new Error(message); }
   function validDate(date) {
@@ -39,7 +104,7 @@ var HealthCore = (function () {
   }
   function addDays(date, n) { assert(validDate(date), 'Choose a valid date.'); const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   function distance(a, b) { return Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000); }
-  function blankDay(date) { return Object.assign({ date, revision: 0, mutationId: '', createdAt: '', updatedAt: '', weightKg: null, weightStatus: 'missing', sleepMinutes: null, quality: null, alcoholDrinks: null, waterOzRange: null, workoutRating: null, steps: null, fastingHours: null, notes: '', fastingRange:null, foodComplete: false, exerciseComplete: false, otherComplete: false }, Object.fromEntries(HABITS.map(k => [k, null]))); }
+  function blankDay(date) { return Object.assign({ date, revision: 0, mutationId: '', createdAt: '', updatedAt: '', weightKg: null, weightStatus: 'missing', sleepMinutes: null, quality: null, alcoholDrinks: null, waterOzRange: null, workoutRating: null, steps: null, fastingHours: null, notes: '', fastingRange:null, workoutLog:null, exerciseData:null, foodComplete: false, exerciseComplete: false, otherComplete: false }, Object.fromEntries(HABITS.map(k => [k, null]))); }
   function fastingChoice(day) { return day.fastingRange || (day.fastingHours == null ? null : String(day.fastingHours)); }
   function fastingLabel(day, compact=false) {
     const choice=fastingChoice(day);
@@ -50,9 +115,9 @@ var HealthCore = (function () {
   }
   function hasWorkout(day) { return !!day && EXERCISE.some(key => day[key] === true); }
   function complete(day) { return !!(day.foodComplete && day.exerciseComplete && day.otherComplete); }
-  function hasContent(day) { return !!(day && (day.weightKg !== null || day.weightStatus === 'away' || day.sleepMinutes !== null || day.steps != null || day.fastingHours != null || day.fastingRange != null || !!day.notes || day.quality !== null || day.alcoholDrinks != null || day.waterOzRange != null || HABITS.some(k => day[k] !== null) || complete(day))); }
+  function hasContent(day) { return !!(day && (day.weightKg !== null || day.weightStatus === 'away' || day.sleepMinutes !== null || day.steps != null || day.fastingHours != null || day.fastingRange != null || !!day.notes || !!day.exerciseData || day.quality !== null || day.alcoholDrinks != null || day.waterOzRange != null || HABITS.some(k => day[k] !== null) || complete(day))); }
   function csvCell(value) {
-    let text = String(value ?? '');
+    let text = value && typeof value==='object' ? JSON.stringify(value) : String(value ?? '');
     if (typeof value === 'string' && (/^[\s\uFEFF]*[=+@-]/.test(text) || /^[\t\r\n]/.test(text))) text = "'" + text;
     return '"' + text.replace(/"/g, '""') + '"';
   }
@@ -61,6 +126,9 @@ var HealthCore = (function () {
   function formatWeight(n, unit) { return n === null || !Number.isFinite(n) ? '—' : asUnit(n, unit).toFixed(1); }
   function nullableNumber(n, min, max, label) { assert(n === null || (typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max), label); }
   function validateDay(day, lastDate) {
+    validateWorkoutLog(day.workoutLog);
+    validateExerciseData(day.exerciseData);
+    if(day.workoutLog)assert(EXERCISE.every(key=>day[key]===workoutFlags(day.workoutLog)[key]),'Workout categories do not match the saved workouts.');
     assert(validDate(day.date) && (!lastDate || day.date <= lastDate), 'Choose today or a previous day.');
     nullableNumber(day.weightKg, 0.1, 1000, 'Enter a positive weight.');
     nullableNumber(day.sleepMinutes, 0, 1440, 'Sleep must be between 0 and 24 hours.');
@@ -89,19 +157,23 @@ var HealthCore = (function () {
     assert(patch && typeof patch === 'object' && !Array.isArray(patch), 'Invalid update.');
     const next = { ...blankDay(day.date), ...clone(day) };
     Object.keys(patch).forEach(k => { assert(EDITABLE.includes(k), 'Unknown field: ' + k); next[k] = patch[k]; });
+    assert(!day.workoutLog || next.workoutLog!==null,'Remove individual workouts instead of clearing the workout history.');
+    reconcileWorkouts(day,next,patch);
     // Exact durations and ranges are alternatives, including edits from older clients.
     if(Object.hasOwn(patch,'fastingHours')&&!Object.hasOwn(patch,'fastingRange'))next.fastingRange=null;
     if(Object.hasOwn(patch,'fastingRange')&&!Object.hasOwn(patch,'fastingHours'))next.fastingHours=null;
     // Removing the last exercise also clears its grade; old clients preserve grades on unrelated edits.
-    if (!hasWorkout(next) && EXERCISE.some(key => Object.hasOwn(patch, key)) && !Object.hasOwn(patch, 'workoutRating')) next.workoutRating = null;
+    if (!hasWorkout(next) && [...EXERCISE,'workoutLog'].some(key => Object.hasOwn(patch, key)) && !Object.hasOwn(patch, 'workoutRating')) next.workoutRating = null;
     if (action === 'finish') {
       [...FOOD, ...OTHER, ...SUPPLEMENTS, ...SLEEP_AIDS, 'lift', 'cardio', ...(settings.sportEnabled ? ['sport'] : [])].forEach(k => { if (next[k] === null) next[k] = false; });
       next.foodComplete = next.exerciseComplete = next.otherComplete = true;
+      if(next.workoutLog)EXERCISE.forEach(key=>{if(next.workoutLog.legacy[key]===null && !next.workoutLog.entries.some(entry=>entry.category===key))next.workoutLog.legacy[key]=next[key];});
     } else assert(!action, 'Unknown update action.');
     return validateDay(next, lastDate);
   }
   function validateSettings(input) {
-    const result = { ...DEFAULTS, ...input };
+    const result = { ...clone(DEFAULTS), ...input };
+    assert(result.customActivities && Object.keys(result.customActivities).length===2 && ['cardio','sport'].every(key=>Array.isArray(result.customActivities[key]) && result.customActivities[key].length<=50 && new Set(result.customActivities[key]).size===result.customActivities[key].length && result.customActivities[key].every(name=>typeof name==='string' && name.trim()===name && name.length>0 && name.length<=80 && !/[\u0000-\u001f\u007f]/.test(name))),'Save up to 50 custom activities per category, using names of 1–80 characters.');
     Object.keys(input).forEach(k => assert(Object.hasOwn(DEFAULTS, k), 'Unknown setting: ' + k));
     assert(typeof result.displayName === 'string', 'Enter a name using text.');
     result.displayName = result.displayName.trim().replace(/\s+/g, ' ');
@@ -227,6 +299,6 @@ var HealthCore = (function () {
     if (direction === 'after') groups.sort((a,b) => WORKOUT_RATINGS.indexOf(a.key) - WORKOUT_RATINGS.indexOf(b.key));
     return { direction, factor, ratedCount: workouts.length, pairedCount: groups.reduce((n,g) => n + g.count, 0), groups, minimum: 3, ready: groups.filter(g => g.count >= 3).length >= 2 };
   }
-  return { VERSION, SUPPLEMENTS, SUPPLEMENT_LABELS, SLEEP_AIDS, SLEEP_AID_LABELS, NOTES_LIMIT, FASTING_HOURS, FASTING_RANGES, FASTING_OPTIONS, fastingChoice, fastingLabel, WORKOUT_RATINGS, DRINK_RANGES, WATER_RANGES, FOOD, EXERCISE, OTHER, HABITS, DAY_FIELDS, DEFAULTS, EDITABLE, clone, assert, today, validDate, addDays, distance, blankDay, complete, hasWorkout, hasContent, csvCell, asKg, asUnit, formatWeight, applyPatch, validateDay, validateSettings, validateImport, weekDates, weekly, streak, weightSeries, forecast, workoutPatterns, erinPatterns };
+  return { VERSION, WORKOUT_ACTIVITIES, WORKOUT_ICONS, WORKOUT_PERIODS, exerciseSessions, workoutDetails, workoutTotals, validateExerciseData, workoutPeriod, workoutName, workoutLog, workoutFlags, validateWorkoutLog, SUPPLEMENTS, SUPPLEMENT_LABELS, SLEEP_AIDS, SLEEP_AID_LABELS, NOTES_LIMIT, FASTING_HOURS, FASTING_RANGES, FASTING_OPTIONS, fastingChoice, fastingLabel, WORKOUT_RATINGS, DRINK_RANGES, WATER_RANGES, FOOD, EXERCISE, OTHER, HABITS, DAY_FIELDS, DEFAULTS, EDITABLE, clone, assert, today, validDate, addDays, distance, blankDay, complete, hasWorkout, hasContent, csvCell, asKg, asUnit, formatWeight, applyPatch, validateDay, validateSettings, validateImport, weekDates, weekly, streak, weightSeries, forecast, workoutPatterns, erinPatterns };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = HealthCore;

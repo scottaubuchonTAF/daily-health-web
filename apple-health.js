@@ -146,5 +146,34 @@
   function shortcutUrl(name,payload) {
     return 'shortcuts://run-shortcut?name='+encodeURIComponent(name)+(payload?'&input=text&text='+encodeURIComponent(JSON.stringify(payload)):'');
   }
-  return Object.freeze({parseSleep,parseSteps,samplePlan,sleepPlan,weightPayload,shortcutUrl});
+  function mergeExerciseData(previous,incoming) {
+    const unique=new Map();
+    for(const row of [...(previous?.samples || []),...incoming.samples])unique.set(row.slice(0,3).join('|'),row);
+    const result={version:1,samples:[...unique.values()].sort((a,b)=>a[0]-b[0] || a[1]-b[1])};
+    C.validateExerciseData(result);return result;
+  }
+  function parseExercise(text,timezone,today,now=Date.now()) {
+    assert(typeof text==='string' && text.length<=2000000,'Send at most 2 MB of exercise samples.');
+    const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+    assert(lines.shift()==='DAILY_HEALTH_EXERCISE_V1','Use the Daily Health Exercise header.');
+    assert(lines.length<=18000,'Send at most seven days of exercise samples.');
+    const grouped=new Map();
+    for(const line of lines) {
+      const fields=line.split('|').map(value=>value.trim());
+      assert(fields.length===4,'An exercise row is incomplete. Use Start Date | End Date | Value in minutes | Source.');
+      const [startText,endText,value]=fields,start=timestamp(startText),end=timestamp(endText);
+      assert(/T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d/.test(startText) && /T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d/.test(endText),'Use valid exercise timestamps.');
+      assert(/^(?:\d+)(?:\.\d+)?$/.test(value),'Exercise Value must be a number in minutes, without a unit suffix.');
+      const minutes=Number(value);if(minutes===0)continue;
+      assert(end>start && end-start<=86400000 && end<=now+60000,'An exercise sample has invalid timing.');
+      const date=localDate(start,timezone);
+      assert(date<=today && date>=C.addDays(today,-14),'Send exercise samples from the last 14 days.');
+      assert(date===localDate(end-1,timezone),'An exercise sample crosses midnight. Keep this session manual; its minutes cannot be divided reliably.');
+      const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:timezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(start)).map(part=>[part.type,part.value]));
+      if(!grouped.has(date))grouped.set(date,[]);grouped.get(date).push([start,end,minutes,parts.hour+':'+parts.minute]);
+    }
+    const days=[...grouped].map(([date,samples])=>({date,exerciseData:mergeExerciseData(null,{samples})})).sort((a,b)=>a.date.localeCompare(b.date));
+    return {days,sampleCount:days.reduce((sum,day)=>sum+day.exerciseData.samples.length,0)};
+  }
+  return Object.freeze({parseSleep,parseSteps,parseExercise,mergeExerciseData,samplePlan,sleepPlan,weightPayload,shortcutUrl});
 });

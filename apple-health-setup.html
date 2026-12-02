@@ -1,10 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Apple Health setup · Daily Health</title><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=d54e0a940a28">
-  <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png?v=d54e0a940a28">
-  <link rel="manifest" href="/manifest.webmanifest?v=d54e0a940a28">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Apple Health setup · Daily Health</title><!--__HEAD_ICON__-->
 <style>body{font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f4f6fa;color:#203047;margin:0}main{max-width:720px;margin:auto;padding:30px 20px 70px}h1{font-size:34px;line-height:1.15}h2{font-size:23px;line-height:1.3}h3{font-size:18px}section{padding:24px;background:white;border:1px solid #e2e7ef;border-radius:22px;margin:20px 0}li{margin:12px 0}ol{padding-left:23px}a{color:#2366d8}code,pre{font:14px/1.5 ui-monospace,monospace;background:#f1f4f9;border-radius:8px}code{padding:2px 4px}pre{padding:15px;white-space:pre-wrap;overflow-wrap:anywhere}.note{font-size:14px;color:#52657c}.tag{display:inline-block;border-radius:30px;padding:4px 11px;background:#eaf2ff;color:#2366d8;font-size:13px}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px 4px;border-bottom:1px solid #e2e7ef}button{font:inherit;min-height:44px;border:1px solid #cbd9eb;border-radius:12px;padding:9px 15px;background:#edf3ff;color:#2366d8}summary{font-weight:650;cursor:pointer;min-height:44px}</style></head>
 <body><main><a href="/">← Daily Health</a><h1>Connect Apple Health</h1><p>Free Shortcuts on your iPhone. Sleep and Watch steps can arrive automatically when you open Messages. Your saved home-scale weight goes out when you choose to send it.</p><p class="tag">One-time iPhone setup required</p>
 <section id="automatic"><h2>Automatic sleep: finish the Shortcut you already built</h2><p>Keep your Find Health Samples, Repeat, date formatting, Combine Text, and final Text actions. We will replace the clipboard ending with a direct connection to your private log.</p>
@@ -48,5 +43,140 @@
 <li>Inside <strong>Otherwise</strong>, add <strong>Log Health Sample</strong>: type <strong>Weight</strong>, value <strong>Weight Kg</strong>, unit <strong>kg</strong>, date <strong>Weigh Time</strong>. Keep kg even when Daily Health displays pounds; the app sends kilograms accurately.</li>
 <li>Still inside Otherwise, add <strong>Show Alert</strong>: “Weight saved to Apple Health.” Finish with <strong>End If</strong>.</li></ol>
 <h3>First weight test</h3><p>In Daily Health, save a home-scale weight. Go to <strong>Settings → Apple Health</strong>, choose its date, and tap <strong>Review weight to send → Open iPhone Shortcut</strong>. Review the Weight permissions on your phone and allow reading and writing. Confirm the entry in Apple Health.</p><p>Run the same export again. You should get the “already has a weight” message, with no duplicate. If you deny Weight read access, the shortcut cannot reliably check for existing entries; enable read access before using it.</p><p class="note">Existing Apple Health weights are never automatically overwritten. If you corrected a weight after exporting, review that date in Apple Health yourself. Daily Health cannot see the Shortcut’s result; the success message in Shortcuts is the confirmation.</p></section>
-<section><h2>Daily use</h2><p><strong>Sleep and steps:</strong> after pairing and testing the Messages automations, use your phone normally; no daily paste is needed.<br><strong>Weight:</strong> enter it in Daily Health, then review and send the saved weight.<br><strong>Lifting:</strong> keep using the Lift Weights button and your workout grade.</p><p class="note">Creating a key does not confirm a working connection. Finish the one-time phone tests and verify received timestamps. If Shortcuts uses different field names on your iOS version, stop at that step and we can adjust it together.</p><p class="note">Apple references: <a href="https://support.apple.com/guide/shortcuts/apd3c845e881/ios">Find Health Samples</a> · <a href="https://support.apple.com/guide/shortcuts/apd624386f42/ios">Run a Shortcut from another app</a> · <a href="https://support.apple.com/guide/shortcuts/apd081d9d61f/ios">Clipboard options</a></p></section>
+<section id="workouts"><h2>4. Exercise samples for your workouts</h2><p>Keep JEFIT and select activities inside Daily Health. Add this collection to your existing iPhone automation.</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.65">Daily Health 0.19.0 — add Exercise Minutes to your existing iPhone routine
+
+Keep JEFIT, your current sleep/steps shortcuts, and their automation unchanged.
+Do not create Apple Watch workout start/end automations. Choose Lift, Cardio,
+Sports, and activities inside Daily Health, as you do now.
+
+This connection reads Apple Exercise Time samples, not individual completed
+JEFIT/Fitness workouts. For example, a 42-minute JEFIT lift may produce fewer
+exercise minutes. The app never substitutes those minutes for a verified
+workout duration. You can enter 42 minutes yourself and link an exercise window
+for its estimated time of day.
+
+One-time modifications (after installing the Google code update)
+
+1. In Daily Health, open Settings &gt; Apple Health and Refresh status. Turn
+   Exercise minutes on. Keep Sleep and Watch steps in their current directions.
+   Reuse the connection address and private key already in your working
+   Shortcuts. You do not need to replace the key.
+
+2. In Apple's Shortcuts app, duplicate your working Daily Health Steps shortcut.
+   Name the copy Daily Health Exercise. Edit the COPY, leaving Steps unchanged.
+
+3. In Find Health Samples, change Type to Exercise Minutes (Apple Exercise
+   Time). Keep Start Date "is in the last 7 days". Sort by Start Date, Oldest
+   First. Turn Limit off. Leave Group By off: the app needs individual timestamps,
+   not a daily grouped total. Remove any step-specific Value filter. Use the same
+   single Watch source if it supplies your Exercise Minutes; otherwise remove
+   the Source filter. Never select Workouts as a substitute sample type.
+
+4. Keep Repeat with Each, with Health Samples as its input. Inside the repeat:
+
+   a. Get Details of Health Samples: Start Date of Repeat Item.
+      Format Date: input Start Date, Date Format ISO 8601, include time and
+      timezone. Set Variable: Exercise Start = Formatted Date.
+
+   b. Get Details of Health Samples: End Date of Repeat Item.
+      Format Date: input End Date, Date Format ISO 8601, include time and
+      timezone. Set Variable: Exercise End = Formatted Date.
+
+   c. Get Details of Health Samples: Value of Repeat Item. Use the minute value
+      shown for Exercise Minutes, never seconds, elapsed dates, or energy.
+      Get Numbers from Input: input that Value. Get Item from List: First Item
+      from Numbers. Set Variable: Exercise Minutes = Item from List.
+
+   d. Get Details of Health Samples: Source of Repeat Item.
+      Set Variable: Exercise Source = Source. A blank Source is accepted.
+
+   e. Text, containing exactly one line with the four VARIABLES inserted:
+
+      [Exercise Start]|[Exercise End]|[Exercise Minutes]|[Exercise Source]
+
+      Square brackets above describe variable tokens; do not type the bracketed
+      names as ordinary text. Make Text the last action inside the repeat.
+
+5. After End Repeat, Combine Text: Repeat Results, separator New Lines.
+   Add Text with the following first line, then the Combined Text VARIABLE:
+
+   DAILY_HEALTH_EXERCISE_V1
+   [Combined Text]
+
+   Example of the actual output (illustration only; do not send this sample):
+
+   DAILY_HEALTH_EXERCISE_V1
+   2026-12-01T08:00:00-05:00|2026-12-01T08:10:00-05:00|10|Apple Watch
+
+6. In the existing Get Contents of URL action, retain your current connection
+   address, POST method, and JSON request body. Use these Text fields:
+
+   key  = the SAME private key already in your working shortcut
+   kind = exercise
+   data = the final Text variable from step 5, including the header
+
+   Do not put the private key in the URL or send any calories. Retain any
+   existing response/error handling. If there is none, add Get Dictionary Value
+   with key "ok" from Contents of URL, then If "ok" is false: Get Dictionary
+   Value "message" from Contents of URL and Show Notification with that message.
+
+7. Run Daily Health Exercise once while the phone is unlocked. Approve reading
+   Exercise Minutes and contacting the same Google address already used for
+   sleep/steps. Return to Daily Health &gt; Settings &gt; Apple Health &gt; Refresh status.
+   Exercise minutes should say Received. If no records were returned, your
+   existing sleep/steps and manually entered workouts remain unchanged.
+
+8. In your EXISTING automation that runs sleep/steps when Messages opens, append
+   Run Shortcut &gt; Daily Health Exercise AFTER the existing actions. Keep its
+   existing Run Immediately setting. If the automation runs a parent shortcut,
+   append that Run Shortcut action to the parent instead. No activity selection
+   or additional daily prompt is needed in Shortcuts.
+
+Using the app
+
+- Tap Lift, Cardio, or Sports in Workouts. Lift needs no subcategory. Other lets
+  you name and save a custom activity for future selection.
+- Each save adds a separate workout, including a second workout of the same
+  type. Tap a workout to edit, change its activity, unlink/reassign an exercise
+  window, override its time or duration, or remove it.
+- A single dense exercise window may be suggested in a new workout form. Check
+  that it belongs to that workout before saving. With multiple windows, choose
+  the correct one; the app does not infer a sport or classify a JEFIT lift.
+- Choosing a window already assigned to another workout moves its association.
+  It never counts that window's exercise minutes twice.
+- Morning is 00:00–10:59; Midday is 11:00–16:59; Evening is 17:00–23:59, in your
+  app's saved timezone. The time you open or fill in the app is never used.
+- Workout duration totals and estimated exercise minutes are labeled separately.
+  Daily Apple Exercise Time includes unassigned activity and is never added to
+  the workout total. Daily scores still count active days, not workout count.
+
+Matching and technical limits
+
+Samples within 10 minutes of one another form a suggested exercise window.
+Windows under 5 exercise minutes or spanning over 3 hours are not offered as
+reliable matches. These are app grouping rules, not verified workout boundaries.
+The first exercise sample may begin later than your real workout. Override it
+when necessary. A long golf round or sparse strength workout may need manual
+duration and time of day. Missing samples are never treated as zero exercise.
+
+Repeated identical samples are ignored. Conflicting overlaps stop the exercise
+import without adding their values; filter Find Health Samples to a single
+exercise-data source and retry. Samples spanning midnight are also refused
+because their minutes cannot be divided reliably; use manual workout details
+for that session. The existing sleep/steps imports are independent.
+
+The last five days plus today are updated from the seven-day collection so
+the oldest partial boundary is excluded. Imports merge new samples and preserve
+existing entries, manual overrides, and deleted workouts. If later samples join
+two previously separate windows, linked workouts show Review exercise link
+instead of counting the same minutes twice.
+
+Real iPhone automation execution and Health read permissions must be verified
+on your phone; local tests cannot confirm those device permissions. JEFIT does
+not need to change and no third-party app is required.
+
+Apple references:
+https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/appleexercisetime
+https://developer.apple.com/forums/thread/771878
+</pre></section><section><h2>Daily use</h2><p><strong>Sleep and steps:</strong> after pairing and testing the Messages automations, use your phone normally; no daily paste is needed.<br><strong>Weight:</strong> enter it in Daily Health, then review and send the saved weight.<br><strong>Lifting:</strong> keep recording in JEFIT. Use Workouts in Daily Health to select activities and link optional exercise windows.</p><p class="note">Creating a key does not confirm a working connection. Finish the one-time phone tests and verify received timestamps. If Shortcuts uses different field names on your iOS version, stop at that step and we can adjust it together.</p><p class="note">Apple references: <a href="https://support.apple.com/guide/shortcuts/apd3c845e881/ios">Find Health Samples</a> · <a href="https://support.apple.com/guide/shortcuts/apd624386f42/ios">Run a Shortcut from another app</a> · <a href="https://support.apple.com/guide/shortcuts/apd081d9d61f/ios">Clipboard options</a></p></section>
 </main><script>document.getElementById('copy-header').onclick=async function(){try{await navigator.clipboard.writeText('DAILY_HEALTH_SLEEP_V1');this.textContent='Copied';}catch{this.textContent='Select and copy DAILY_HEALTH_SLEEP_V1 above';}};</script></body></html>
