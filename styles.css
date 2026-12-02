@@ -116,7 +116,6 @@
 .workout-entry-icon{font-size:26px;flex-shrink:0}.workout-entry-text{display:grid;gap:5px;min-width:0;flex:1;overflow-wrap:anywhere}
 .workout-entry-text strong{font-size:16px}.workout-entry-text span,.workout-entry-text small{font-size:12px;color:var(--muted);line-height:1.5}
 .workout-total{margin:14px 0}.workout-empty{padding:12px 0 18px;line-height:1.9}
-.workout-quick{border-top:1px solid var(--line);padding-top:14px;margin-top:8px}.workout-quick summary{cursor:pointer;font-size:13px;font-weight:600;padding:8px 0}.workout-quick p{margin:6px 0 14px}
 #workout-form input[type=time]{min-width:0;width:100%;box-sizing:border-box}#workout-form .field-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
 #workout-form [hidden],.switch-label[hidden]{display:none!important}
 .workout-favorite{display:flex;align-items:center;gap:8px;font-size:12px}.workout-favorite input{width:18px;height:18px;accent-color:var(--blue)}
