@@ -2,7 +2,7 @@
   'use strict';
   const C = HealthCore;
   const P = HealthProgress;
-  const APP_RELEASE = {version:'0.20.0',date:'2026-12-02'};
+  const APP_RELEASE = {version:'0.20.1',date:'2026-12-04'};
   const $ = id => document.getElementById(id);
   const escape = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   function formatSleep(minutes) {
@@ -461,6 +461,11 @@
     $('score-edit-day').onclick=()=>safeNavigate(()=>{state.selected=date;state.tab='today';$('editor').close();});
     document.querySelectorAll('[data-review-date]').forEach(b=>b.onclick=()=>safeNavigate(()=>{state.selected=b.dataset.reviewDate;state.tab='today';$('editor').close();}));
   }
+  const historyWorkoutSymbols={lift:'💪',cardio:'👟',sport:'🏅'};
+  function historyWorkoutCategories(day) {
+    const flags=C.workoutFlags(C.workoutLog(day));
+    return C.EXERCISE.filter(key=>flags[key]===true);
+  }
   function renderCalendar(month) {
     const cells=P.calendar(state.days,month,state.today,state.settings.weekStart);
     const weekday=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -468,11 +473,11 @@
     const average=ready.length ? Math.round(ready.reduce((sum,c)=>sum+c.score.total,0)/ready.length) : null;
     return `<div class="calendar-summary"><strong>${average===null?'Your progress, day by day':average+' / 100 average'}</strong><span class="tiny">${ready.length} scored day${ready.length===1?'':'s'} this month · incomplete days excluded</span></div><div class="score-calendar">${Array.from({length:7},(_,i)=>`<span class="calendar-weekday">${weekday[(i+state.settings.weekStart)%7]}</span>`).join('')}${cells.map(cell=>{
       if(!cell)return '<span class="calendar-blank" aria-hidden="true"></span>';
-      const {date,future,score}=cell, day=savedDay(date), face=day.erin===true?erinFace(true):'';
+      const {date,future,score}=cell, day=savedDay(date), workouts=historyWorkoutCategories(day), face=day.erin===true?erinFace(true):'';
       const drinks=day.beer===true||day.margarita===true||C.DRINK_RANGES.includes(day.alcoholDrinks);
       const status=future?'Future date':score.total===null?(score.hasEntries?'Score incomplete':'No entries'):'Progress score '+score.total+' out of 100';
-      const label=longDate(date,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+'. '+status+(C.hasWorkout(day)?'. Workout logged':'')+(face?'. With Erin':'')+(drinks?'. Drinks logged':'');
-      return `<button class="calendar-day score-${P.band(score?.total??null)} ${date===state.today?'calendar-today':''}" data-score-date="${date}" aria-label="${escape(label)}" ${date===state.today?'aria-current="date"':''} ${future?'disabled':''}><span class="calendar-date">${Number(date.slice(-2))}</span><strong>${future?'':score.total??'—'}</strong><span class="calendar-icons" aria-hidden="true">${future?'':(C.hasWorkout(day)?'💪':'')+face+(drinks?'🍺':'')}</span></button>`;
+      const label=longDate(date,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+'. '+status+(workouts.length?'. Workouts: '+workouts.map(key=>workoutCategoryLabels[key]).join(', '):'')+(face?'. With Erin':'')+(drinks?'. Drinks logged':'');
+      return `<button class="calendar-day score-${P.band(score?.total??null)} ${date===state.today?'calendar-today':''}" data-score-date="${date}" aria-label="${escape(label)}" ${date===state.today?'aria-current="date"':''} ${future?'disabled':''}><span class="calendar-date">${Number(date.slice(-2))}</span><strong>${future?'':score.total??'—'}</strong><span class="calendar-icons" aria-hidden="true"><span>${future?'':workouts.map(key=>'<span>'+historyWorkoutSymbols[key]+'</span>').join('')}</span><span>${future?'':(face?'<span>'+face+'</span>':'')+(drinks?'<span>🍺</span>':'')}</span></span></button>`;
     }).join('')}</div><div class="calendar-legend tiny"><span class="score-high">80–100</span><span class="score-mid">50–79</span><span class="score-low">0–49</span><span>— incomplete / no entries</span></div><p class="tiny">Tap a day for its breakdown or to edit. Colors describe habit scores, not medical risk.</p>`;
   }
   function renderToday() {
@@ -537,7 +542,7 @@
     const month=state.historyMonth||state.today.slice(0,7), first=month+'-01';
     const last=new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).getDate();
     const dates=Array.from({length:last},(_,i)=>month+'-'+String(i+1).padStart(2,'0')).filter(date=>date<=state.today).reverse();
-    return `<div class="history-list">${dates.map(date=>{const d=savedDay(date);const info=[...(d.workoutLog?.entries || []).map(entry=>C.workoutName(entry)+' — '+workoutSummary(entry,d)),d.weightKg!==null?C.formatWeight(d.weightKg,state.settings.unit)+' '+state.settings.unit:null,d.sleepMinutes!==null?formatSleep(d.sleepMinutes)+' sleep':null,d.steps!==null?d.steps.toLocaleString()+' steps':null,d.quality,d.erin===true?erinFace(true)+" With Erin":d.erin===false?erinFace(false)+" Without Erin":null,C.fastingLabel(d,true),d.workoutRating?ratingLabels[d.workoutRating]+' workout':null,...C.SUPPLEMENTS.filter(key=>d[key]===true).map(key=>C.SUPPLEMENT_LABELS[key]),...C.SLEEP_AIDS.filter(key=>d[key]===true).map(key=>C.SLEEP_AID_LABELS[key])].filter(Boolean);return `<button class="history-row" data-edit-date="${date}"><span><span class="history-date">${longDate(date,{weekday:'short',month:'short',day:'numeric'})}</span><span class="history-detail" style="display:block">${info.length?escape(info.join(' · ')):C.hasContent(d)?'Partially logged':'No entries yet'}</span>${d.notes?'<span class="history-note">'+escape(d.notes.replace(/\s+/g,' ').slice(0,120))+(d.notes.replace(/\s+/g,' ').length>120?'…':'')+'</span>':''}</span><span class="history-status">${C.complete(d)?icon('check'):''}<span class="edit-link">${C.hasContent(d)?'Edit':'Add'}</span>${icon('chevron')}</span></button>`;}).join('')}</div>`;
+    return `<div class="history-list">${dates.map(date=>{const d=savedDay(date),workouts=historyWorkoutCategories(d);const info=[...(d.workoutLog?.entries || []).map(entry=>C.workoutName(entry)+' — '+workoutSummary(entry,d)),d.weightKg!==null?C.formatWeight(d.weightKg,state.settings.unit)+' '+state.settings.unit:null,d.sleepMinutes!==null?formatSleep(d.sleepMinutes)+' sleep':null,d.steps!==null?d.steps.toLocaleString()+' steps':null,d.quality,d.erin===true?erinFace(true)+" With Erin":d.erin===false?erinFace(false)+" Without Erin":null,C.fastingLabel(d,true),d.workoutRating?ratingLabels[d.workoutRating]+' workout':null,...C.SUPPLEMENTS.filter(key=>d[key]===true).map(key=>C.SUPPLEMENT_LABELS[key]),...C.SLEEP_AIDS.filter(key=>d[key]===true).map(key=>C.SLEEP_AID_LABELS[key])].filter(Boolean);return `<button class="history-row" data-edit-date="${date}"><span><span class="history-date">${longDate(date,{weekday:'short',month:'short',day:'numeric'})}${workouts.length?'<span class="history-workouts" role="img" aria-label="Workouts: '+workouts.map(key=>workoutCategoryLabels[key]).join(', ')+'">'+workouts.map(key=>historyWorkoutSymbols[key]).join('')+'</span>':''}</span><span class="history-detail" style="display:block">${info.length?escape(info.join(' · ')):C.hasContent(d)?'Partially logged':'No entries yet'}</span>${d.notes?'<span class="history-note">'+escape(d.notes.replace(/\s+/g,' ').slice(0,120))+(d.notes.replace(/\s+/g,' ').length>120?'…':'')+'</span>':''}</span><span class="history-status">${C.complete(d)?icon('check'):''}<span class="edit-link">${C.hasContent(d)?'Edit':'Add'}</span>${icon('chevron')}</span></button>`;}).join('')}</div>`;
   }
   function renderSettings() {
     const s=state.settings, value=n=>n===null?'':C.asUnit(n,s.unit).toFixed(1);

@@ -136,3 +136,8 @@
 
 @media(prefers-reduced-motion:reduce){.workout-category-tile,.workout-sync-details summary::after{transition:none}}
 @media(max-width:360px){.workout-add-options{gap:7px}.workout-category-tile{font-size:13px;min-height:80px}.workout-entry{gap:8px}.workout-entry-heading{gap:5px}.workout-entry-heading strong{font-size:15px}}
+
+/* Keep workout categories above the existing Erin and drink markers. */
+.calendar-icons{display:flex;flex-direction:column;justify-content:flex-end;width:100%;height:auto;min-height:34px;line-height:16px;letter-spacing:0;white-space:normal}.calendar-icons>span{display:flex;flex-wrap:wrap;justify-content:center;min-height:16px}.calendar-icons>span>span{display:inline-block;flex:0 0 auto}.history-workouts{display:inline-block;margin-left:8px;font-size:14px;letter-spacing:1px}
+@media(max-width:540px){.calendar-icons{min-height:28px;line-height:14px;font-size:11px}.calendar-icons>span{min-height:14px}}
+@media(max-width:360px){.calendar-day strong{font-size:16px}.calendar-icons{font-size:9px}}
