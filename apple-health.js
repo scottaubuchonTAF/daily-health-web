@@ -94,6 +94,7 @@
   const sleepPlan=(imported,existing)=>samplePlan(imported,existing,'sleepMinutes');
   function parseSteps(text,timezone,today,now=Date.now()) {
     assert(typeof text==='string'&&text.length<=2000000,'Choose at most 2 MB of step data.');
+    if(text.replace(/^\uFEFF/,'').trim().split(/\r?\n/,1)[0]==='DAILY_HEALTH_STEP_TOTALS_V1')return parseStepTotals(text,today);
     const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
     assert(lines.shift()==='DAILY_HEALTH_STEPS_V1','Paste the result from your Daily Health Steps Shortcut.');
     assert(lines.length<=18000,'Import a shorter step date range.');
@@ -124,6 +125,31 @@
     }).sort((a,b)=>b.date.localeCompare(a.date));
     assert(days.length<=90,'Import at most 90 days at once.');
     return {days,usedWatch:true,sampleCount:rows.length};
+  }
+  // A separate format for phone-side, single-Watch daily grouping. Dates are
+  // explicit calendar days, avoiding synthetic intervals, midnight shifts and
+  // DST-length assumptions. Raw-sample import remains unchanged above.
+  function parseStepTotals(text,today) {
+    assert(typeof text==='string' && text.length<=10000,'Send at most 10 KB of daily step totals.');
+    const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+    assert(lines.shift()==='DAILY_HEALTH_STEP_TOTALS_V1','Use the Daily Health daily steps header.');
+    assert(lines.length<=14,'Send at most 14 daily step totals.');
+    const byDate=new Map(),sources=new Set();
+    for(const line of lines) {
+      const fields=line.split('|').map(value=>value.trim());
+      assert(fields.length===3,'Use Date | Steps | Watch source for each daily total.');
+      const [date,value,source]=fields;
+      assert(C.validDate(date) && date<=today && date>=C.addDays(today,-13),'Daily step dates must be within the last 14 calendar days.');
+      assert(/^\d+(?:,\d{3})*$/.test(value),'A daily step total must be a whole number.');
+      const steps=Number(value.replace(/,/g,''));
+      assert(Number.isSafeInteger(steps) && steps>=0 && steps<=200000,'A daily step total must be between 0 and 200,000.');
+      assert(source.length<=120 && /watch/i.test(source) && !/[\u0000-\u001f\u007f]/.test(source),'Daily totals must come from one selected Watch source.');
+      sources.add(source.toLowerCase());
+      assert(sources.size===1,'Use one Watch source for daily step totals.');
+      assert(!byDate.has(date) || byDate.get(date)===steps,'Conflicting totals were sent for the same day; nothing was imported.');
+      byDate.set(date,steps);
+    }
+    return {days:[...byDate].map(([date,steps])=>({date,steps})).sort((a,b)=>b.date.localeCompare(a.date)),usedWatch:true,sampleCount:byDate.size,inputMode:'dailyTotals'};
   }
   // Use the log's timezone even if the iPhone is traveling elsewhere.
   function zonedTime(date,hour,timezone) {
