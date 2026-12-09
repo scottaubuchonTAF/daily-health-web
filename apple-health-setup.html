@@ -73,9 +73,10 @@ One-time modifications (after installing the Google code update)
 3. In Find Health Samples, change Type to Exercise Minutes (Apple Exercise
    Time). Keep Start Date "is in the last 7 days". Sort by Start Date, Oldest
    First. Turn Limit off. Leave Group By off: the app needs individual timestamps,
-   not a daily grouped total. Remove any step-specific Value filter. Use the same
-   single Watch source if it supplies your Exercise Minutes; otherwise remove
-   the Source filter. Never select Workouts as a substitute sample type.
+   not a daily grouped total. Remove any step-specific Value filter. A Source
+   filter is optional: the updated receiver reconciles overlapping exercise
+   samples, including overlaps with previously imported samples. Never select
+   Workouts as a substitute sample type.
 
 4. Keep Repeat with Each, with Health Samples as its input. Inside the repeat:
 
@@ -164,9 +165,16 @@ The first exercise sample may begin later than your real workout. Override it
 when necessary. A long golf round or sparse strength workout may need manual
 duration and time of day. Missing samples are never treated as zero exercise.
 
-Repeated identical samples are ignored. Conflicting overlaps stop the exercise
-import without adding their values; filter Find Health Samples to a single
-exercise-data source and retry. Samples spanning midnight are also refused
+Repeated identical samples count once. Overlapping exercise time is reconciled
+instead of added together. For partially active intervals, the app spreads each
+sample's exercise minutes across its interval and uses the higher estimate
+where samples overlap. It never adds both estimates for the same time or turns
+a partially active interval into its full elapsed duration. Repeating an import
+does not add the same minutes again. Separate activity windows remain separate;
+your manually logged workouts and durations are not combined or changed.
+These are exercise estimates, not identification of the same JEFIT workout.
+This requires both Google deployments to run the 0.20.2 code or newer.
+Samples spanning midnight are still refused
 because their minutes cannot be divided reliably; use manual workout details
 for that session. The existing sleep/steps imports are independent.
 

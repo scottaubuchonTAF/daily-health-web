@@ -2,7 +2,7 @@
   'use strict';
   const C = HealthCore;
   const P = HealthProgress;
-  const APP_RELEASE = {version:'0.20.1',date:'2026-12-04'};
+  const APP_RELEASE = {version:'0.20.2',date:'2026-12-08'};
   const $ = id => document.getElementById(id);
   const escape = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   function formatSleep(minutes) {

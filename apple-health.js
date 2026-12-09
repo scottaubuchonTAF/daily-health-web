@@ -146,10 +146,45 @@
   function shortcutUrl(name,payload) {
     return 'shortcuts://run-shortcut?name='+encodeURIComponent(name)+(payload?'&input=text&text='+encodeURIComponent(JSON.stringify(payload)):'');
   }
-  function mergeExerciseData(previous,incoming) {
+  function mergeExerciseData(previous,incoming,timezone=C.DEFAULTS.timezone) {
     const unique=new Map();
-    for(const row of [...(previous?.samples || []),...incoming.samples])unique.set(row.slice(0,3).join('|'),row);
-    const result={version:1,samples:[...unique.values()].sort((a,b)=>a[0]-b[0] || a[1]-b[1])};
+    for(const row of [...(previous?.samples || []),...incoming.samples]) {
+      // Validate every original sample before reconciliation, including ones a
+      // higher-valued duplicate would otherwise hide. Saved data stays strict.
+      C.validateExerciseData({version:1,samples:[row]});
+      unique.set(row.slice(0,3).join('|'),row);
+    }
+    // Exercise minutes are interval estimates, not completed workout records.
+    // Spread each sample across its interval, then take the strongest estimate
+    // at each instant instead of adding overlapping sources. Fixed precision
+    // makes the normalized result stable across retries and incremental syncs.
+    const scale=1e9, rows=[...unique.values()].map(([start,end,minutes])=>({start,end,rate:Math.max(1,Math.round(Math.min(1,minutes*60000/(end-start))*scale))})).sort((a,b)=>a.start-b.start || a.end-b.end || b.rate-a.rate);
+    const times=[...new Set(rows.flatMap(row=>[row.start,row.end]))].sort((a,b)=>a-b), heap=[], segments=[];
+    const higher=(a,b)=>a.rate>b.rate || (a.rate===b.rate && a.end>b.end);
+    function push(row) {
+      let i=heap.length;heap.push(row);
+      while(i){const parent=(i-1)>>1;if(!higher(row,heap[parent]))break;heap[i]=heap[parent];i=parent;}heap[i]=row;
+    }
+    function pop() {
+      const last=heap.pop();if(!heap.length)return;
+      let i=0;
+      while(i*2+1<heap.length){let child=i*2+1;if(child+1<heap.length && higher(heap[child+1],heap[child]))child++;if(!higher(heap[child],last))break;heap[i]=heap[child];i=child;}heap[i]=last;
+    }
+    let index=0;
+    for(let i=0;i<times.length-1;i++) {
+      const start=times[i],end=times[i+1];
+      while(index<rows.length && rows[index].start<=start)push(rows[index++]);
+      while(heap.length && heap[0].end<=start)pop();
+      if(!heap.length || !heap[0].rate)continue;
+      const rate=heap[0].rate,last=segments.at(-1);
+      if(last && last.end===start && last.rate===rate)last.end=end;
+      else segments.push({start,end,rate});
+    }
+    const clock=new Intl.DateTimeFormat('en-US',{timeZone:timezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    const result={version:1,samples:segments.map(({start,end,rate})=>{
+      const parts=Object.fromEntries(clock.formatToParts(new Date(start)).map(part=>[part.type,part.value]));
+      return [start,end,(end-start)/60000*(rate/scale),parts.hour+':'+parts.minute];
+    })};
     C.validateExerciseData(result);return result;
   }
   function parseExercise(text,timezone,today,now=Date.now()) {
@@ -172,7 +207,7 @@
       const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:timezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(start)).map(part=>[part.type,part.value]));
       if(!grouped.has(date))grouped.set(date,[]);grouped.get(date).push([start,end,minutes,parts.hour+':'+parts.minute]);
     }
-    const days=[...grouped].map(([date,samples])=>({date,exerciseData:mergeExerciseData(null,{samples})})).sort((a,b)=>a.date.localeCompare(b.date));
+    const days=[...grouped].map(([date,samples])=>({date,exerciseData:mergeExerciseData(null,{samples},timezone)})).sort((a,b)=>a.date.localeCompare(b.date));
     return {days,sampleCount:days.reduce((sum,day)=>sum+day.exerciseData.samples.length,0)};
   }
   return Object.freeze({parseSleep,parseSteps,parseExercise,mergeExerciseData,samplePlan,sleepPlan,weightPayload,shortcutUrl});
