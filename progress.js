@@ -1,7 +1,11 @@
 /* Derived, read-only habit scores. These rules are not a clinical health model. */
 var HealthProgress = (function (C) {
   'use strict';
-  const VERSION = 1;
+  const VERSION = 2;
+  const STEPS_START = '2026-12-09';
+  function stepPoints(steps) {
+    return Number.isInteger(steps) && steps >= 0 && steps <= 200000 ? Math.min(steps / 1000, 10) : null;
+  }
   const FOOD = ['fruit', 'veggie', 'protein'];
   const TARGETS = Object.freeze({ active: 3, strength: 2 });
   function bounded(low, high, details) {
@@ -46,9 +50,14 @@ var HealthProgress = (function (C) {
     const training = bounded(trainingPoints(active, strength), trainingPoints(active + activeUnknown, strength + strengthUnknown),
       { active, strength, activeUnknown, strengthUnknown, missingDates, start: dates[0], end: date });
     const domains = { sleep, food, training };
-    const ready = Object.values(domains).filter(d => d.value !== null).length;
-    const total = ready === 3 ? Math.round((sleep.value + food.value + training.value) / 3) : null;
-    return { version: VERSION, date, total, ready, domains, hasEntries: C.hasContent(day) };
+    const baseReady = Object.values(domains).filter(d => d.value !== null).length;
+    const baseTotal = baseReady === 3 ? Math.round((sleep.value + food.value + training.value) / 3) : null;
+    const stepsEnabled = date >= STEPS_START;
+    const steps = stepsEnabled ? { count: day.steps ?? null, points: stepPoints(day.steps), max: 10 } : null;
+    const weightedBase = baseTotal === null ? null : Math.round(baseTotal * 900) / 1000;
+    const total = !stepsEnabled ? baseTotal : baseTotal === null || steps.points === null ? null : Math.min(100, Math.round((weightedBase + steps.points) * 1000) / 1000);
+    const ready = baseReady + (stepsEnabled && steps.points !== null ? 1 : 0);
+    return { version: stepsEnabled ? VERSION : 1, date, total, ready, areas: stepsEnabled ? 4 : 3, baseTotal, weightedBase: stepsEnabled ? weightedBase : baseTotal, steps, domains, hasEntries: C.hasContent(day) };
   }
   function band(value) { return value === null ? 'pending' : value >= 80 ? 'high' : value >= 50 ? 'mid' : 'low'; }
   function validMonth(month) { return typeof month === 'string' && /^\d{4}-\d{2}$/.test(month) && C.validDate(month + '-01'); }
@@ -71,6 +80,6 @@ var HealthProgress = (function (C) {
     while (cells.length % 7) cells.push(null);
     return cells;
   }
-  return { VERSION, TARGETS, FOOD, sleepPoints, score, band, validMonth, shiftMonth, calendar };
+  return { VERSION, STEPS_START, TARGETS, FOOD, stepPoints, sleepPoints, score, band, validMonth, shiftMonth, calendar };
 })(typeof HealthCore !== 'undefined' ? HealthCore : require('./core.js'));
 if (typeof module !== 'undefined' && module.exports) module.exports = HealthProgress;
